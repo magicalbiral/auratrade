@@ -198,7 +198,7 @@ function TxPage() {
                       {isDep && dep ? (
                         <>Network <span className="text-foreground/80">{dep.network}</span>{dep.tx_hash ? <> · tx <code className="text-[11px]">{dep.tx_hash.slice(0, 16)}…</code></> : null}</>
                       ) : wd ? (
-                        <>To <span className="text-foreground/80">{wd.destination_type}</span> · <code className="text-[11px]">{wd.destination}</code></>
+                        <>To <span className="text-foreground/80">{wd.destination_type === "wallet_address" ? "USDT (BEP-20)" : wd.destination_type}</span> · <code className="text-[11px]">{wd.destination}</code></>
                       ) : null}
                     </p>
                     {r.admin_notes && (

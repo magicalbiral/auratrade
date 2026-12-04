@@ -2,7 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { createUserNotification } from "@/lib/notifications.functions";
+import { createUserNotification, createAdminNotification } from "@/lib/notifications.functions";
+import { validateBep20Address } from "@/lib/web3/address-validator";
 
 export const getMyWallet = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -30,8 +31,8 @@ export const getMyWallet = createServerFn({ method: "POST" })
       customer: customer.data,
       transactions: txns.data ?? [],
       withdraw_flags: {
-        binance_uid: (flags.data as { withdraw_binance_uid_enabled?: boolean } | null)?.withdraw_binance_uid_enabled !== false,
-        wallet_address: (flags.data as { withdraw_wallet_address_enabled?: boolean } | null)?.withdraw_wallet_address_enabled === true,
+        binance_uid: false,
+        wallet_address: true,
       },
       welcome_bonus_settings: {
         enabled: (flags.data as { first_deposit_bonus_enabled?: boolean } | null)?.first_deposit_bonus_enabled !== false,
@@ -58,28 +59,20 @@ export const requestWithdrawal = createServerFn({ method: "POST" })
   .inputValidator((input) =>
     z.object({
       amount: z.number().positive().max(1_000_000),
-      destination_type: z.enum(["binance_uid", "wallet_address"]),
-      destination: z.string().trim().min(3).max(200),
+      destination: z.string().trim().min(10).max(200),
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
-    // Enforce admin-controlled withdrawal method toggles
-    const { data: flags } = await supabase
-      .from("site_settings")
-      .select("withdraw_binance_uid_enabled,withdraw_wallet_address_enabled")
-      .eq("id", 1)
-      .maybeSingle();
-    const f = flags as Record<string, boolean | null> | null;
-    const enabled =
-      (data.destination_type === "binance_uid" && f?.withdraw_binance_uid_enabled !== false) ||
-      (data.destination_type === "wallet_address" && f?.withdraw_wallet_address_enabled === true);
-    if (!enabled) throw new Error("This withdrawal method is currently disabled. Please withdraw to your Binance UID or contact support.");
+    const addrCheck = validateBep20Address(data.destination);
+    if (!addrCheck.valid || !addrCheck.normalized) {
+      throw new Error(addrCheck.message || "Invalid BEP-20 wallet address.");
+    }
 
     const { data: cust } = await supabase
       .from("customers")
-      .select("balance")
+      .select("balance, email")
       .eq("user_id", userId)
       .maybeSingle();
     const balance = Number(cust?.balance ?? 0);
@@ -90,13 +83,37 @@ export const requestWithdrawal = createServerFn({ method: "POST" })
       .insert({
         user_id: userId,
         amount: data.amount,
-        destination_type: data.destination_type,
-        destination: data.destination,
+        currency: "USDT",
+        destination_type: "wallet_address",
+        destination: addrCheck.normalized,
         status: "pending",
       })
       .select()
       .single();
     if (error) throw new Error(error.message);
+
+    const formattedAmt = Number(data.amount).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    await Promise.all([
+      createUserNotification({
+        userId,
+        type: "withdrawal_submitted",
+        title: "Withdrawal Request Submitted",
+        message: `Your withdrawal of $${formattedAmt} USDT (BEP-20) to ${addrCheck.normalized} is pending review.`,
+        link: "/withdraw",
+      }),
+      createAdminNotification({
+        type: "withdrawal_submitted",
+        title: `New Withdrawal: $${formattedAmt} USDT`,
+        message: `${cust?.email || userId} requested $${formattedAmt} USDT (BEP-20) to ${addrCheck.normalized}.`,
+        userId,
+        userEmail: cust?.email ?? null,
+        link: "/admin/operations",
+      }),
+    ]);
+
     return row;
   });
 

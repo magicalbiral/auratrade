@@ -600,7 +600,9 @@ function Ops() {
                       )}
                       {tab === "withdrawals" && (
                         <div className="flex flex-col gap-1">
-                          <span className="font-medium text-foreground">{r.destination_type}</span>
+                          <span className="font-medium text-foreground">
+                            {r.destination_type === "wallet_address" ? "USDT (BEP-20)" : r.destination_type}
+                          </span>
                           <code className="text-[10px] bg-black/20 text-muted-foreground px-1.5 py-0.5 rounded border border-white/5 break-all max-w-[200px]">
                             {r.destination}
                           </code>
@@ -778,7 +780,7 @@ function Ops() {
               </div>
               <div>
                 <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold mb-1">
-                  Destination ({selectedWithdrawRow.destination_type})
+                  Destination ({selectedWithdrawRow.destination_type === "wallet_address" ? "USDT (BEP-20)" : selectedWithdrawRow.destination_type})
                 </p>
                 <code className="text-[10px] bg-black/20 text-primary px-2 py-1 rounded border border-primary/20 break-all w-full block">
                   {selectedWithdrawRow.destination}

@@ -179,16 +179,11 @@ function Support() {
                       </Field>
                     </div>
 
-                    <div className="grid sm:grid-cols-2 gap-3">
-                      <Field label="Binance UID (optional)">
-                        <input value={form.binance_uid} onChange={upd("binance_uid")} className={`${inputCls} font-mono text-sm`} placeholder="123456789" />
-                      </Field>
-                      <Field label="Category *">
-                        <select required value={form.category} onChange={upd("category")} className={inputCls}>
-                          {categories.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-                        </select>
-                      </Field>
-                    </div>
+                    <Field label="Category *">
+                      <select required value={form.category} onChange={upd("category")} className={inputCls}>
+                        {categories.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                      </select>
+                    </Field>
 
                     <Field label="Priority">
                       <div className="grid grid-cols-4 gap-2">
@@ -296,7 +291,7 @@ function Support() {
               </div>
               <ul className="text-sm text-muted-foreground space-y-2">
                 <li>• Check the <Link to="/faq" className="text-primary hover:underline">FAQ</Link> for common answers.</li>
-                <li>• For withdrawal issues, double-check your <span className="text-foreground">Binance UID</span> on file.</li>
+                <li>• For withdrawal issues, double-check your <span className="text-foreground">BEP-20 wallet address</span>.</li>
                 <li>• Email: <span className="text-foreground">support@auratrad.ai</span></li>
               </ul>
             </GlassCard>

@@ -1,11 +1,12 @@
 import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Loader2, User, Phone, Globe, Wallet, Coins, Hash, CheckCircle2, ShieldCheck, Camera } from "lucide-react";
+import { ArrowLeft, Loader2, User, Phone, Globe, Wallet, CheckCircle2, ShieldCheck, Camera, AlertCircle } from "lucide-react";
 import { GlassCard, Section } from "@/components/ui-bits";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { getMyProfile, updateMyProfile, getMyDeposits } from "@/lib/wallet.functions";
+import { validateBep20Address } from "@/lib/web3/address-validator";
 
 export const Route = createFileRoute("/settings")({
   component: SettingsPage,
@@ -22,7 +23,6 @@ type Profile = {
   email: string | null;
   phone: string | null;
   country: string | null;
-  binance_uid: string | null;
   binance_wallet_address: string | null;
   preferred_coin: string | null;
   account_type: string | null;
@@ -41,8 +41,6 @@ type Deposit = {
   admin_notes: string | null;
 };
 
-const COINS = ["USDT", "BTC", "ETH", "BNB"] as const;
-
 function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -52,9 +50,7 @@ function SettingsPage() {
     full_name: "",
     phone: "",
     country: "",
-    binance_uid: "",
     binance_wallet_address: "",
-    preferred_coin: "USDT" as (typeof COINS)[number],
     avatar_url: "",
   });
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -70,11 +66,7 @@ function SettingsPage() {
           full_name: data.full_name ?? "",
           phone: data.phone ?? "",
           country: data.country ?? "",
-          binance_uid: data.binance_uid ?? "",
           binance_wallet_address: data.binance_wallet_address ?? "",
-          preferred_coin: (COINS.includes((data.preferred_coin ?? "USDT") as (typeof COINS)[number])
-            ? (data.preferred_coin as (typeof COINS)[number])
-            : "USDT"),
           avatar_url: data.avatar_url ?? "",
         });
       }
@@ -115,7 +107,23 @@ function SettingsPage() {
     e.preventDefault();
     setSaving(true); setMsg(null);
     try {
-      await updateMyProfile({ data: form });
+      const trimmedWallet = form.binance_wallet_address.trim();
+      let normalizedWallet = "";
+      if (trimmedWallet) {
+        const check = validateBep20Address(trimmedWallet);
+        if (!check.valid) throw new Error(check.message || "Invalid BEP-20 wallet address.");
+        normalizedWallet = check.normalized || trimmedWallet;
+      }
+      await updateMyProfile({
+        data: {
+          full_name: form.full_name,
+          phone: form.phone,
+          country: form.country,
+          binance_wallet_address: normalizedWallet,
+          preferred_coin: "USDT",
+          avatar_url: form.avatar_url,
+        },
+      });
       setMsg({ ok: true, text: "Profile updated successfully." });
       await load();
     } catch (err) {
@@ -216,35 +224,37 @@ function SettingsPage() {
 
           <div className="border-t border-border/40 pt-5">
             <h3 className="text-sm font-bold mb-1 inline-flex items-center gap-2">
-              <Wallet className="w-4 h-4 text-primary" /> Payout Details
+              <Wallet className="w-4 h-4 text-primary" /> Withdrawal Wallet (BEP-20)
             </h3>
             <p className="text-xs text-muted-foreground mb-3">
-              Your Binance UID is used to send manual withdrawals. Make sure it's correct — payouts can't be reversed.
+              Default USDT (Binance Smart Chain BEP-20) wallet address used to pre-fill withdrawals. Make sure it&apos;s correct — blockchain transfers cannot be reversed.
             </p>
-            <div className="grid sm:grid-cols-2 gap-4">
+            <div className="space-y-3">
               <div>
-                <Label htmlFor="binance_uid" className="inline-flex items-center gap-1"><Hash className="w-3 h-3" /> Binance UID</Label>
-                <Input id="binance_uid" maxLength={64} value={form.binance_uid}
-                  onChange={(e) => setForm((f) => ({ ...f, binance_uid: e.target.value }))}
-                  placeholder="284910321" className="mt-1.5 font-mono" />
-              </div>
-              <div>
-                <Label htmlFor="wallet">USDT wallet address (optional)</Label>
-                <Input id="wallet" maxLength={120} value={form.binance_wallet_address}
-                  onChange={(e) => setForm((f) => ({ ...f, binance_wallet_address: e.target.value }))}
-                  placeholder="TRX..." className="mt-1.5 font-mono" />
-              </div>
-              <div className="sm:col-span-2">
-                <Label className="inline-flex items-center gap-1"><Coins className="w-3 h-3" /> Preferred payout coin</Label>
-                <div className="grid grid-cols-4 gap-2 mt-1.5">
-                  {COINS.map((c) => (
-                    <button key={c} type="button"
-                      onClick={() => setForm((f) => ({ ...f, preferred_coin: c }))}
-                      className={`px-3 py-2 rounded-lg text-xs font-bold transition ${form.preferred_coin === c ? "bg-primary text-primary-foreground glow-primary" : "glass hover:bg-primary/10"}`}>
-                      {c}
-                    </button>
-                  ))}
+                <Label className="text-xs text-muted-foreground">Network</Label>
+                <div className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 text-sm font-medium">
+                  USDT · Binance Smart Chain (BEP-20)
                 </div>
+              </div>
+              <div>
+                <Label htmlFor="wallet">Default USDT BEP-20 Wallet Address (optional)</Label>
+                <Input
+                  id="wallet"
+                  maxLength={120}
+                  value={form.binance_wallet_address}
+                  onChange={(e) => setForm((f) => ({ ...f, binance_wallet_address: e.target.value }))}
+                  placeholder="0x... (42-character BEP-20 address)"
+                  className="mt-1.5 font-mono"
+                />
+                {form.binance_wallet_address.trim() && (() => {
+                  const chk = validateBep20Address(form.binance_wallet_address);
+                  return (
+                    <p className={`text-xs mt-1.5 inline-flex items-center gap-1 ${chk.valid ? "text-emerald-400" : "text-destructive"}`}>
+                      {chk.valid ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
+                      {chk.message}
+                    </p>
+                  );
+                })()}
               </div>
             </div>
           </div>

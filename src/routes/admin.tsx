@@ -1282,77 +1282,7 @@ function WhatsAppSettings({ onToast }: { onToast: (kind: "ok" | "err", msg: stri
   );
 }
 
-function PaymentMethodsSettings({ onToast }: { onToast: (kind: "ok" | "err", msg: string) => void }) {
-  type FlagKey =
-    | "withdraw_binance_uid_enabled"
-    | "withdraw_wallet_address_enabled";
-
-  const WITHDRAW_FLAGS: { key: FlagKey; label: string; desc: string }[] = [
-    { key: "withdraw_binance_uid_enabled", label: "Withdraw to Binance UID", desc: "Payouts sent to a Binance UID. Recommended primary method." },
-    { key: "withdraw_wallet_address_enabled", label: "Withdraw to external wallet", desc: "Allow payouts to a user-supplied USDT wallet address." },
-  ];
-
-  const [flags, setFlags] = useState<Record<FlagKey, boolean>>({
-    withdraw_binance_uid_enabled: true,
-    withdraw_wallet_address_enabled: false,
-  });
-  const [loading, setLoading] = useState(true);
-  const [savingKey, setSavingKey] = useState<FlagKey | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    supabase
-      .from("site_settings")
-      .select("withdraw_binance_uid_enabled,withdraw_wallet_address_enabled")
-      .eq("id", 1)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (cancelled || !data) { setLoading(false); return; }
-        const d = data as Record<string, boolean | null>;
-        setFlags((prev) => {
-          const next = { ...prev };
-          for (const k of Object.keys(prev) as FlagKey[]) {
-            if (typeof d[k] === "boolean") next[k] = d[k] as boolean;
-          }
-          return next;
-        });
-        setLoading(false);
-      });
-    return () => { cancelled = true; };
-  }, []);
-
-  const toggle = async (key: FlagKey, next: boolean) => {
-    setSavingKey(key);
-    const { error } = await supabase
-      .from("site_settings")
-      .update({ [key]: next } as never)
-      .eq("id", 1);
-    setSavingKey(null);
-    if (error) { onToast("err", error.message); return; }
-    setFlags((p) => ({ ...p, [key]: next }));
-    onToast("ok", `${key.replace(/_/g, " ")} ${next ? "enabled" : "disabled"}.`);
-  };
-
-  const Row = ({ k, label, desc }: { k: FlagKey; label: string; desc: string }) => {
-    const on = flags[k];
-    return (
-      <div className="flex items-center justify-between gap-4 p-4 rounded-xl glass">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold">{label}</p>
-          <p className="text-xs text-muted-foreground mt-0.5">{desc}</p>
-        </div>
-        <button
-          onClick={() => toggle(k, !on)}
-          disabled={loading || savingKey === k}
-          aria-pressed={on}
-          className={`relative w-12 h-7 rounded-full transition shrink-0 ${on ? "bg-success" : "bg-muted"} disabled:opacity-50`}
-        >
-          <span className={`absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow transition-transform ${on ? "translate-x-5" : ""}`} />
-        </button>
-      </div>
-    );
-  };
-
+function PaymentMethodsSettings(_props: { onToast: (kind: "ok" | "err", msg: string) => void }) {
   return (
     <>
       <div className="flex items-center gap-2 mb-1">
@@ -1360,29 +1290,25 @@ function PaymentMethodsSettings({ onToast }: { onToast: (kind: "ok" | "err", msg
         <h2 className="text-lg font-bold">Deposit & Withdrawal Settings</h2>
       </div>
       <p className="text-sm text-muted-foreground mb-5">
-        Deposits use automated per-user BEP-20 (BSC) USDT smart contract addresses with instant crediting and auto-sweep. Manage withdrawal options below.
+        Deposits and withdrawals both operate exclusively on USDT · Binance Smart Chain (BEP-20).
       </p>
 
-      <div className="space-y-4">
+      <div className="space-y-3">
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-emerald-400">Automated USDT (BEP-20) Smart Contract Deposits Active</p>
+            <p className="text-sm font-semibold text-emerald-400">
+              USDT (BEP-20) Smart Contract Deposits & Wallet Withdrawals Active
+            </p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Each user receives a permanent BEP-20 address. Confirmed deposits auto-credit, notify user & admin, and sweep to your treasury wallet.
+              Each user receives a permanent BEP-20 deposit address with auto-credit/sweep, and withdrawals validate BEP-20 format & EIP-55 checksums automatically.
             </p>
           </div>
           <Link
             to="/admin/operations"
             className="shrink-0 px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition"
           >
-            Manage Wallets & Sweeps →
+            Manage Wallets & Payouts →
           </Link>
-        </div>
-        <div>
-          <p className="text-xs uppercase tracking-widest text-muted-foreground mb-2">Withdrawal methods</p>
-          <div className="grid sm:grid-cols-2 gap-3">
-            {WITHDRAW_FLAGS.map((f) => <Row key={f.key} k={f.key} label={f.label} desc={f.desc} />)}
-          </div>
         </div>
       </div>
     </>

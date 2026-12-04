@@ -8,7 +8,7 @@ import { CTA, GlassCard, Section } from "@/components/ui-bits";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { RequirePhoneVerified } from "@/components/RequirePhoneVerified";
-import { getMyWallet, getMyInvestments, getMyDeposits, getMyWithdrawals, updateBinanceUid, getMyWelcomeBonus, getMyProfile, updateMyProfile } from "@/lib/wallet.functions";
+import { getMyWallet, getMyInvestments, getMyDeposits, getMyWithdrawals, getMyWelcomeBonus, getMyProfile, updateMyProfile } from "@/lib/wallet.functions";
 import { getMyNotifications, markMyNotificationsRead, type UserNotificationRow } from "@/lib/notifications.functions";
 import { QuickInvestForm } from "@/components/QuickInvestModal";
 import { WelcomeBonusBanner } from "@/components/WelcomeBonusBanner";
@@ -76,10 +76,6 @@ function Dashboard() {
   const [now, setNow] = useState<number>(() => Date.now());
   const [mounted, setMounted] = useState(false);
   const [planRates, setPlanRates] = useState<Record<string, number>>({});
-  const [uidEditing, setUidEditing] = useState(false);
-  const [uidInput, setUidInput] = useState("");
-  const [uidSaving, setUidSaving] = useState(false);
-  const [uidMsg, setUidMsg] = useState<string | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [userNotifs, setUserNotifs] = useState<UserNotificationRow[]>([]);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
@@ -692,71 +688,6 @@ function Dashboard() {
           </div>
         );
       })()}
-
-      {/* Binance UID — compact when set, expanded when missing */}
-      {cust?.binance_uid && !uidEditing ? (
-        <div className="mb-6 rounded-xl border border-primary/20 bg-primary/5 px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2 text-xs">
-            <ArrowUpRight className="w-3.5 h-3.5 text-gold" />
-            <span className="text-muted-foreground">Withdrawals →</span>
-            <span className="font-mono font-semibold text-primary">Binance UID · {cust.binance_uid}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => { setUidInput(cust?.binance_uid ?? ""); setUidMsg(null); setUidEditing(true); }}
-            className="text-[10px] uppercase tracking-widest text-muted-foreground hover:text-foreground"
-          >
-            Edit
-          </button>
-        </div>
-      ) : (
-        <div className={`mb-6 rounded-2xl border p-4 ${cust?.binance_uid ? "border-primary/30 bg-primary/5" : "border-destructive/40 bg-destructive/5"}`}>
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${cust?.binance_uid ? "bg-[image:var(--gradient-gold)] text-gold-foreground" : "bg-destructive/20 text-destructive"}`}>
-                <ArrowUpRight className="w-4 h-4" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold">
-                  {cust?.binance_uid ? "Update your Binance UID" : "Set your Binance UID to enable withdrawals."}
-                </p>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {cust?.binance_uid ? "Payouts go to this UID within 24 hours." : "Without a UID on file we can't send your payouts."}
-                </p>
-              </div>
-            </div>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setUidSaving(true); setUidMsg(null);
-                try {
-                  await updateBinanceUid({ data: { binance_uid: uidInput.trim() } });
-                  setUidEditing(false);
-                  await load(false);
-                } catch (err) {
-                  setUidMsg(err instanceof Error ? err.message : "Failed to save UID");
-                } finally { setUidSaving(false); }
-              }}
-              className="flex items-center gap-2 w-full sm:w-auto"
-            >
-              <input
-                autoFocus={uidEditing}
-                value={uidInput}
-                onChange={(e) => setUidInput(e.target.value)}
-                placeholder="284910321"
-                className="rounded-lg glass px-3 py-1.5 text-xs font-mono w-40 focus:outline-none focus:ring-2 focus:ring-primary/40"
-              />
-              <button type="submit" disabled={uidSaving || uidInput.trim().length < 3} className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-primary text-primary-foreground glow-primary disabled:opacity-60 inline-flex items-center gap-1">
-                {uidSaving && <Loader2 className="w-3 h-3 animate-spin" />} Save
-              </button>
-              {cust?.binance_uid && (
-                <button type="button" onClick={() => { setUidEditing(false); setUidMsg(null); }} className="text-xs text-muted-foreground hover:text-foreground px-2">Cancel</button>
-              )}
-            </form>
-          </div>
-          {uidMsg && <p className="text-xs text-destructive mt-2">{uidMsg}</p>}
-        </div>
-      )}
 
       {/* ── TABS ────────────────────────────────────────────────── */}
       <Tabs defaultValue="overview" className="w-full">
