@@ -1,0 +1,26 @@
+# Never include secrets or local environment files in Docker builds
+.env
+.env*
+**/.env
+**/.env.*
+
+# Dependencies & build caches
+node_modules
+contracts/node_modules
+contracts/artifacts
+contracts/cache
+.output
+dist
+dist-ssr
+.vinxi
+.tanstack
+.nitro
+
+# Git & editor files
+.git
+.gitignore
+.vscode
+.idea
+*.log
+*.zip
+*.tar.gz
