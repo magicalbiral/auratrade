@@ -1,5 +1,5 @@
 import { createFileRoute, redirect, Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "react-qr-code";
 import {
   AlertCircle,
@@ -44,6 +44,8 @@ type DepositRow = {
 function DepositPage() {
   const [userId, setUserId] = useState<string>("");
   const [depositAddress, setDepositAddress] = useState<string>("");
+  const userIdRef = useRef<string>("");
+  const depositAddressRef = useRef<string>("");
   const [balance, setBalance] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -52,6 +54,15 @@ function DepositPage() {
   const [copied, setCopied] = useState<boolean>(false);
   const [history, setHistory] = useState<DepositRow[]>([]);
   const [loadingHistory, setLoadingHistory] = useState<boolean>(true);
+
+  const cacheAddress = useCallback((uid: string, addr: string) => {
+    if (!uid || !addr) return;
+    try {
+      localStorage.setItem(`auratrade_deposit_addr_${uid}`, addr);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const syncBalanceAndHistory = useCallback(async () => {
     try {
@@ -73,12 +84,13 @@ function DepositPage() {
   }, []);
 
   const fetchAddress = useCallback(
-    async (checkOnChain = false) => {
+    async (checkOnChain = false, explicitUid?: string) => {
+      const resolvedUid = explicitUid || userIdRef.current;
       try {
         if (checkOnChain) {
           setRefreshing(true);
           setStatusMessage("");
-        } else if (!depositAddress) {
+        } else if (!depositAddressRef.current) {
           setLoading(true);
         }
         setError("");
@@ -86,14 +98,9 @@ function DepositPage() {
         if (checkOnChain) {
           const res = await checkMyDepositStatus();
           if (res.address) {
+            depositAddressRef.current = res.address;
             setDepositAddress(res.address);
-            if (userId) {
-              try {
-                localStorage.setItem(`auratrade_deposit_addr_${userId}`, res.address);
-              } catch {
-                // ignore storage errors
-              }
-            }
+            cacheAddress(resolvedUid, res.address);
           }
           setBalance(Number(res.balance ?? 0));
           if (Array.isArray(res.deposits)) {
@@ -116,14 +123,9 @@ function DepositPage() {
         } else {
           const res = await getMyDepositAddress();
           if (res.address) {
+            depositAddressRef.current = res.address;
             setDepositAddress(res.address);
-            if (userId) {
-              try {
-                localStorage.setItem(`auratrade_deposit_addr_${userId}`, res.address);
-              } catch {
-                // ignore storage errors
-              }
-            }
+            cacheAddress(resolvedUid, res.address);
           }
           setBalance(Number(res.balance ?? 0));
           await syncBalanceAndHistory();
@@ -139,20 +141,32 @@ function DepositPage() {
         setRefreshing(false);
       }
     },
-    [depositAddress, syncBalanceAndHistory, userId],
+    [cacheAddress, syncBalanceAndHistory],
   );
 
   // Resolve current user ID & restore cached permanent address immediately
   useEffect(() => {
     let active = true;
-    supabase.auth.getUser().then(({ data }) => {
+    const init = async () => {
+      let uid = "";
+      try {
+        const { data: sess } = await supabase.auth.getSession();
+        uid = sess.session?.user?.id ?? "";
+        if (!uid) {
+          const { data: u } = await supabase.auth.getUser();
+          uid = u.user?.id ?? "";
+        }
+      } catch {
+        // ignore
+      }
       if (!active) return;
-      const uid = data.user?.id ?? "";
+      userIdRef.current = uid;
       setUserId(uid);
       if (uid) {
         try {
           const cached = localStorage.getItem(`auratrade_deposit_addr_${uid}`);
           if (cached) {
+            depositAddressRef.current = cached;
             setDepositAddress(cached);
             setLoading(false);
           }
@@ -160,13 +174,13 @@ function DepositPage() {
           // ignore
         }
       }
-      void fetchAddress(false);
-    });
+      void fetchAddress(false, uid);
+    };
+    void init();
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [fetchAddress]);
 
   // Poll balance & history every 15 seconds + refresh immediately on Realtime deposit notification
   useEffect(() => {
