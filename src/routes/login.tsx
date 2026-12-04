@@ -3,7 +3,7 @@ import { useEffect, useState, useRef } from "react";
 import { Hexagon, Loader2, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
+import { getMyProfile, updateMyProfile } from "@/lib/wallet.functions";
 
 export const Route = createFileRoute("/login")({
   component: Login,
@@ -14,9 +14,27 @@ function Login() {
   return <AuthCard mode="login" />;
 }
 
-const friendlyError = (msg: string) => {
+const getErrorMessage = (err: unknown): string => {
+  if (err instanceof Error && err.message) return err.message;
+  if (
+    err &&
+    typeof err === "object" &&
+    "message" in err &&
+    typeof (err as { message?: unknown }).message === "string" &&
+    (err as { message: string }).message
+  ) {
+    return (err as { message: string }).message;
+  }
+  return "Something went wrong";
+};
+
+const friendlyError = (msg: string, googleEnabled = false) => {
   const m = msg.toLowerCase();
-  if (m.includes("invalid login credentials")) return "Wrong email or password. If you signed up with Google, please click 'Continue with Google' above.";
+  if (m.includes("invalid login credentials")) {
+    return googleEnabled
+      ? "Wrong email or password. If you signed up with Google, please click 'Continue with Google' above."
+      : "Wrong email or password.";
+  }
   if (m.includes("user already registered") || m.includes("user_already_exists"))
     return "An account with that email already exists. Try signing in instead.";
   if (m.includes("email not confirmed")) return "Please confirm your email — check your inbox for the verification link.";
@@ -43,6 +61,24 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/auth/v1/settings")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((cfg: { external?: { google?: boolean } } | null) => {
+        if (active && cfg?.external?.google === true) {
+          setGoogleEnabled(true);
+        }
+      })
+      .catch(() => {
+        // Keep Google OAuth button hidden if settings lookup fails
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     // If they came from a referral link, auto-fill it
@@ -61,6 +97,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
   };
 
   const isNavigating = useRef(false);
+  const isSubmitting = useRef(false);
   const routeAfterAuth = async (userId?: string) => {
     if (isNavigating.current) return;
     isNavigating.current = true;
@@ -95,10 +132,10 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
   useEffect(() => {
     let active = true;
     supabase.auth.getSession().then(({ data }) => {
-      if (active && data.session) void routeAfterAuth(data.session.user.id);
+      if (active && data.session && !isSubmitting.current) void routeAfterAuth(data.session.user.id);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
-      if (session) void routeAfterAuth(session.user.id);
+      if (session && !isSubmitting.current) void routeAfterAuth(session.user.id);
     });
     return () => { active = false; sub.subscription.unsubscribe(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,17 +146,27 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
     setError(null);
     setInfo(null);
     const cleanEmail = form.email.trim().toLowerCase();
+    isSubmitting.current = true;
     setLoading(true);
     try {
       if (isLogin) {
         const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password: form.password });
         if (error) throw error;
+        isSubmitting.current = false;
         await routeAfterAuth(data.user?.id);
         return;
       }
 
       // Register
-      if (!form.fullName.trim()) throw new Error("Please enter your full name.");
+      const cleanName = form.fullName.trim();
+      const cleanPhone = normalizedPhone();
+      const cleanCountry = form.country.trim();
+      const cleanRef = form.referredBy.trim();
+
+      if (!cleanName) throw new Error("Please enter your full name.");
+      if (cleanPhone && !/^[+0-9 ()\-]{4,32}$/.test(cleanPhone)) {
+        throw new Error("Please enter a valid phone number.");
+      }
       if (form.password.length < 6) throw new Error("Password must be at least 6 characters.");
       if (form.password !== form.confirmPassword) throw new Error("Passwords don't match.");
 
@@ -128,26 +175,24 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
         password: form.password,
         options: {
           emailRedirectTo: `${window.location.origin}/dashboard`,
-          data: { full_name: form.fullName.trim() },
+          data: {
+            full_name: cleanName,
+            ...(cleanPhone ? { phone: cleanPhone } : {}),
+            ...(cleanCountry ? { country: cleanCountry } : {}),
+            ...(cleanRef ? { referred_by: cleanRef } : {}),
+          },
         },
       });
       if (error) throw error;
       if (!data.user) throw new Error("Signup failed — no user returned.");
 
-      // Upsert customer row (idempotent — handles re-signup / repeated submits)
-      const { error: cErr } = await supabase.from("customers").upsert(
-        {
-          user_id: data.user.id,
-          full_name: form.fullName.trim(),
-          email: cleanEmail,
-          phone: normalizedPhone() || null,
-          country: form.country || null,
-          binance_wallet_address: form.binanceWallet || null,
-          referred_by: form.referredBy || null,
-        },
-        { onConflict: "user_id" },
-      );
-      if (cErr && !/duplicate key value violates unique constraint/i.test(cErr.message)) throw cErr;
+      if (cleanRef) {
+        try {
+          localStorage.setItem("auratrad_ref", cleanRef);
+        } catch {
+          // ignore storage errors
+        }
+      }
 
       // If email confirmation is required, Supabase returns no session.
       if (!data.session) {
@@ -156,11 +201,23 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
         return;
       }
 
+      // Update profile via server function (customers table intentionally restricts client UPDATE RLS)
+      await getMyProfile({ data: cleanRef ? { referredBy: cleanRef } : {} });
+      await updateMyProfile({
+        data: {
+          full_name: cleanName,
+          ...(cleanPhone ? { phone: cleanPhone } : {}),
+          ...(cleanCountry ? { country: cleanCountry } : {}),
+        },
+      });
+
       toast.success("Welcome to AuraTrade! Your account has been created.");
+      isSubmitting.current = false;
       await routeAfterAuth(data.user.id);
     } catch (err) {
-      setError(friendlyError(err instanceof Error ? err.message : "Something went wrong"));
+      setError(friendlyError(getErrorMessage(err), googleEnabled));
     } finally {
+      isSubmitting.current = false;
       setLoading(false);
     }
   };
@@ -172,7 +229,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
       <div className="relative w-full max-w-md glass-strong rounded-3xl p-8 glow-primary">
         <Link to="/" className="flex items-center gap-2.5 justify-center mb-6">
           <Hexagon className="w-8 h-8 text-primary fill-primary/20" strokeWidth={1.5} />
-          <span className="text-lg font-bold">Aura<span className="gradient-text">Trad.Ai</span></span>
+          <span className="text-lg font-bold">Aura<span className="gradient-text">Trade Ai</span></span>
         </Link>
 
         <h1 className="text-2xl font-bold text-center">{isLogin ? "Welcome back" : "Create your account"}</h1>
@@ -180,31 +237,35 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
           {isLogin ? "Sign in to your investor dashboard." : "Fill in your details to get started."}
         </p>
 
-        <button
-          type="button"
-          disabled={loading}
-          onClick={async () => {
-            setError(null);
-            setInfo(null);
-            setLoading(true);
-            const { error } = await supabase.auth.signInWithOAuth({
-              provider: "google",
-              options: { redirectTo: window.location.origin + "/dashboard" }
-            });
-            if (error) {
-              setError(friendlyError(error.message));
-              setLoading(false);
-            }
-          }}
-          className="mt-5 w-full px-4 py-3 rounded-xl bg-background border border-border hover:border-primary/60 font-medium inline-flex items-center justify-center gap-2 disabled:opacity-60"
-        >
-          <svg className="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.99.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
-          Continue with Google
-        </button>
+        {googleEnabled && (
+          <>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={async () => {
+                setError(null);
+                setInfo(null);
+                setLoading(true);
+                const { error } = await supabase.auth.signInWithOAuth({
+                  provider: "google",
+                  options: { redirectTo: window.location.origin + "/dashboard" }
+                });
+                if (error) {
+                  setError(friendlyError(error.message, googleEnabled));
+                  setLoading(false);
+                }
+              }}
+              className="mt-5 w-full px-4 py-3 rounded-xl bg-background border border-border hover:border-primary/60 font-medium inline-flex items-center justify-center gap-2 disabled:opacity-60"
+            >
+              <svg className="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.99.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+              Continue with Google
+            </button>
 
-        <div className="my-5 flex items-center gap-3 text-[11px] text-muted-foreground">
-          <div className="flex-1 h-px bg-border" /> OR <div className="flex-1 h-px bg-border" />
-        </div>
+            <div className="my-5 flex items-center gap-3 text-[11px] text-muted-foreground">
+              <div className="flex-1 h-px bg-border" /> OR <div className="flex-1 h-px bg-border" />
+            </div>
+          </>
+        )}
 
 
         <form className="mt-5 space-y-3" onSubmit={onSubmit}>

@@ -320,6 +320,21 @@ export const updateMyProfile = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const syncMyEmailVerification = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { userId } = context;
+    const { data: userAuth } = await supabaseAdmin.auth.admin.getUserById(userId);
+    const confirmedAt = userAuth?.user?.email_confirmed_at;
+    if (!confirmedAt) return { verified: false };
+    await supabaseAdmin
+      .from("customers")
+      .update({ email_verified_at: new Date().toISOString() })
+      .eq("user_id", userId)
+      .is("email_verified_at", null);
+    return { verified: true };
+  });
+
 export const approveDepositAdmin = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) =>

@@ -842,8 +842,17 @@ BEGIN
   VALUES (NEW.id, 'user')
   ON CONFLICT DO NOTHING;
 
-  INSERT INTO public.customers (user_id, full_name, email, status, account_type)
-  VALUES (NEW.id, _name, COALESCE(NEW.email, ''), 'active', 'demo')
+  INSERT INTO public.customers (user_id, full_name, email, phone, country, referred_by, status, account_type)
+  VALUES (
+    NEW.id,
+    _name,
+    COALESCE(NEW.email, ''),
+    NULLIF(TRIM(COALESCE(NEW.raw_user_meta_data->>'phone', '')), ''),
+    NULLIF(TRIM(COALESCE(NEW.raw_user_meta_data->>'country', '')), ''),
+    NULLIF(TRIM(COALESCE(NEW.raw_user_meta_data->>'referred_by', '')), ''),
+    'active',
+    'demo'
+  )
   ON CONFLICT DO NOTHING;
 
   RETURN NEW;

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ShieldAlert, Loader2, ArrowLeft, ShieldCheck, Phone, Mail } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { syncMyEmailVerification } from "@/lib/wallet.functions";
 
 type Method = "phone" | "email";
 type Status =
@@ -34,10 +35,7 @@ export function RequirePhoneVerified({ children }: { children: React.ReactNode }
       !data.phone_verified_at &&
       user.email_confirmed_at
     ) {
-      await supabase
-        .from("customers")
-        .update({ email_verified_at: new Date().toISOString() })
-        .eq("user_id", user.id);
+      await syncMyEmailVerification().catch(() => {});
       setStatus({ state: "ok" });
       return;
     }
