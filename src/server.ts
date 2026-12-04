@@ -6,12 +6,20 @@ import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { startCryptoDepositPoller } from "./lib/web3/crypto-service.server";
 import { ensureSeededAdminAccount } from "./lib/admin-seed.server";
+import { startDatabaseBackupScheduler } from "./lib/db-backup.server";
 
-// Ensure configured admin account exists cleanly once HTTP gateway is listening
-setTimeout(() => {
-  void ensureSeededAdminAccount();
-}, 3000);
-startCryptoDepositPoller();
+// Ensure configured admin account exists cleanly & start background workers (skip during build)
+const isBuildTime =
+  process.env.npm_lifecycle_event === "build" ||
+  process.argv.some((arg) => arg.includes("vite"));
+
+if (!isBuildTime) {
+  setTimeout(() => {
+    void ensureSeededAdminAccount();
+  }, 3000);
+  startCryptoDepositPoller();
+  startDatabaseBackupScheduler();
+}
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;

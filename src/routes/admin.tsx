@@ -5,7 +5,7 @@ import {
   Phone, Globe2, LayoutDashboard, MessageSquare, BanknoteArrowUp, Copy, Check,
   Download, RefreshCw, Save, X, Filter, TrendingUp, AlertCircle,
   ChevronLeft, ChevronRight, ArrowUp, ArrowDown, ArrowUpDown, Settings, Trophy, Package,
-  Headphones, Camera, ImageIcon, ShieldAlert,
+  Headphones, Camera, ImageIcon, ShieldAlert, Database,
 } from "lucide-react";
 import { GlassCard } from "@/components/ui-bits";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,6 +17,7 @@ import { replyToTicket } from "@/lib/support.functions";
 
 import { AdminReferralsTab } from "@/components/admin/AdminReferralsTab";
 import { AdminNotificationBell } from "@/components/admin/AdminNotificationBell";
+import { createAndDownloadAdminDbBackup, getAdminDbBackupStatus } from "@/lib/db-backup.functions";
 
 export const Route = createFileRoute("/admin")({
   component: Admin,
@@ -1103,6 +1104,10 @@ function SettingsTab({ onToast }: { onToast: (kind: "ok" | "err", msg: string) =
       <GlassCard className="lg:col-span-3 p-6">
         <BrandingSettings onToast={onToast} />
       </GlassCard>
+
+      <GlassCard className="lg:col-span-3 p-6">
+        <DatabaseBackupSettings onToast={onToast} />
+      </GlassCard>
     </div>
   );
 }
@@ -1380,6 +1385,93 @@ function PaymentMethodsSettings({ onToast }: { onToast: (kind: "ok" | "err", msg
           </div>
         </div>
       </div>
+    </>
+  );
+}
+
+function DatabaseBackupSettings({ onToast }: { onToast: (kind: "ok" | "err", msg: string) => void }) {
+  const [backups, setBackups] = useState<{ filename: string; createdAt: string; sizeBytes: number }[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
+
+  const loadBackups = useCallback(async () => {
+    try {
+      const res = await getAdminDbBackupStatus();
+      setBackups(res.backups ?? []);
+    } catch {
+      // ignore initial errors
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBackups();
+  }, [loadBackups]);
+
+  const handleBackupNow = async () => {
+    setCreating(true);
+    try {
+      const res = await createAndDownloadAdminDbBackup();
+      setBackups(res.backups ?? []);
+      const blob = new Blob([res.jsonPayload], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = res.filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      onToast("ok", `Backup saved & downloaded (${res.filename})`);
+    } catch (err) {
+      onToast("err", err instanceof Error ? err.message : "Backup failed");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <Database className="w-5 h-5 text-emerald-400" />
+            <h2 className="text-lg font-bold">Permanent Database Storage & Backups</h2>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Postgres runs on persistent block storage (<code className="text-xs font-mono text-foreground">postgres-volume</code>), and automated rolling JSON backups run every 6 hours to <code className="text-xs font-mono text-foreground">auratrade-volume</code>.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void handleBackupNow()}
+          disabled={creating}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition disabled:opacity-50"
+        >
+          {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+          {creating ? "Creating Backup…" : "Create & Download Backup"}
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="text-xs text-muted-foreground flex items-center gap-2">
+          <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading saved snapshots…
+        </div>
+      ) : backups.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No snapshots saved yet. Click above to create your first snapshot.</p>
+      ) : (
+        <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+          {backups.slice(0, 8).map((b) => (
+            <div key={b.filename} className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg glass text-xs">
+              <span className="font-mono truncate">{b.filename}</span>
+              <span className="text-muted-foreground shrink-0 font-mono">
+                {(b.sizeBytes / 1024).toFixed(1)} KB · {new Date(b.createdAt).toLocaleString()}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
     </>
   );
 }

@@ -26,7 +26,8 @@ export function ServiceReferral({
     });
   }, []);
 
-  const refLink = `auratrad.ai/r/${refId}?p=${serviceName.toLowerCase().replace(/\s+/g, "-")}`;
+  const host = typeof window !== "undefined" ? window.location.host : "auratradeai.co";
+  const refLink = `${host}/r/${refId}?p=${serviceName.toLowerCase().replace(/\s+/g, "-")}`;
 
   const copyLink = () => {
     navigator.clipboard.writeText(`https://${refLink}`);

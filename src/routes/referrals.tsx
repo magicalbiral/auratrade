@@ -228,7 +228,7 @@ function Referrals() {
       <div className="mb-6">
         <CopyLinkCard
           label="Master referral link"
-          url={`${typeof window !== "undefined" ? window.location.origin : "https://auratrad.ai"}/r/${referralId}`}
+          url={`${typeof window !== "undefined" ? window.location.origin : "https://auratradeai.co"}/r/${referralId}`}
           note="Shares all services. Use service-specific links below for higher conversion."
         />
       </div>
@@ -333,7 +333,7 @@ function Referrals() {
 
 function ServiceCard({ svcKey, row, referralId, loading }: { svcKey: ServiceKey; row: SummaryRow; referralId: string; loading: boolean }) {
   const meta = SERVICE_META[svcKey];
-  const url = `${typeof window !== "undefined" ? window.location.origin : "https://auratrad.ai"}/r/${referralId}?p=${svcKey}`;
+  const url = `${typeof window !== "undefined" ? window.location.origin : "https://auratradeai.co"}/r/${referralId}?p=${svcKey}`;
   return (
     <div className={`relative rounded-2xl p-6 ${meta.accent === "gold" ? "glass-strong border-primary/40 glow-gold" : "glass"}`}>
       <div className="flex items-center justify-between mb-4">
