@@ -329,7 +329,20 @@ function useWidgetFlags() {
 }
 
 export function Layout() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const isAdminRoute = path === "/admin" || path.startsWith("/admin/");
   const flags = useWidgetFlags();
+
+  if (isAdminRoute) {
+    return (
+      <div className="min-h-screen flex flex-col overflow-x-hidden bg-background">
+        <main className="flex-1">
+          <Outlet />
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col overflow-x-hidden">
       <Header />

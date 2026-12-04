@@ -36,6 +36,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as RReferralIdRouteImport } from './routes/r.$referralId'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as AdminLoginRouteImport } from './routes/admin_.login'
 import { Route as AdminSmsTestRouteImport } from './routes/admin.sms-test'
 import { Route as AdminResetPasswordRouteImport } from './routes/admin.reset-password'
 import { Route as AdminOperationsRouteImport } from './routes/admin.operations'
@@ -178,6 +179,11 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminLoginRoute = AdminLoginRouteImport.update({
+  id: '/admin_/login',
+  path: '/admin/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminSmsTestRoute = AdminSmsTestRouteImport.update({
   id: '/sms-test',
   path: '/sms-test',
@@ -240,6 +246,7 @@ export interface FileRoutesByFullPath {
   '/admin/operations': typeof AdminOperationsRoute
   '/admin/reset-password': typeof AdminResetPasswordRoute
   '/admin/sms-test': typeof AdminSmsTestRoute
+  '/admin/login': typeof AdminLoginRoute
   '/api/health': typeof ApiHealthRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/r/$referralId': typeof RReferralIdRoute
@@ -275,6 +282,7 @@ export interface FileRoutesByTo {
   '/admin/operations': typeof AdminOperationsRoute
   '/admin/reset-password': typeof AdminResetPasswordRoute
   '/admin/sms-test': typeof AdminSmsTestRoute
+  '/admin/login': typeof AdminLoginRoute
   '/api/health': typeof ApiHealthRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/r/$referralId': typeof RReferralIdRoute
@@ -311,6 +319,7 @@ export interface FileRoutesById {
   '/admin/operations': typeof AdminOperationsRoute
   '/admin/reset-password': typeof AdminResetPasswordRoute
   '/admin/sms-test': typeof AdminSmsTestRoute
+  '/admin_/login': typeof AdminLoginRoute
   '/api/health': typeof ApiHealthRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/r/$referralId': typeof RReferralIdRoute
@@ -348,6 +357,7 @@ export interface FileRouteTypes {
     | '/admin/operations'
     | '/admin/reset-password'
     | '/admin/sms-test'
+    | '/admin/login'
     | '/api/health'
     | '/blog/$slug'
     | '/r/$referralId'
@@ -383,6 +393,7 @@ export interface FileRouteTypes {
     | '/admin/operations'
     | '/admin/reset-password'
     | '/admin/sms-test'
+    | '/admin/login'
     | '/api/health'
     | '/blog/$slug'
     | '/r/$referralId'
@@ -418,6 +429,7 @@ export interface FileRouteTypes {
     | '/admin/operations'
     | '/admin/reset-password'
     | '/admin/sms-test'
+    | '/admin_/login'
     | '/api/health'
     | '/blog/$slug'
     | '/r/$referralId'
@@ -450,6 +462,7 @@ export interface RootRouteChildren {
   TransactionsRoute: typeof TransactionsRoute
   WalletRoute: typeof WalletRoute
   WithdrawRoute: typeof WithdrawRoute
+  AdminLoginRoute: typeof AdminLoginRoute
   ApiHealthRoute: typeof ApiHealthRoute
   BlogSlugRoute: typeof BlogSlugRoute
   RReferralIdRoute: typeof RReferralIdRoute
@@ -648,6 +661,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin_/login': {
+      id: '/admin_/login'
+      path: '/admin/login'
+      fullPath: '/admin/login'
+      preLoaderRoute: typeof AdminLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/sms-test': {
       id: '/admin/sms-test'
       path: '/sms-test'
@@ -734,6 +754,7 @@ const rootRouteChildren: RootRouteChildren = {
   TransactionsRoute: TransactionsRoute,
   WalletRoute: WalletRoute,
   WithdrawRoute: WithdrawRoute,
+  AdminLoginRoute: AdminLoginRoute,
   ApiHealthRoute: ApiHealthRoute,
   BlogSlugRoute: BlogSlugRoute,
   RReferralIdRoute: RReferralIdRoute,

@@ -5,8 +5,12 @@ import path from "node:path";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { startCryptoDepositPoller } from "./lib/web3/crypto-service.server";
+import { ensureSeededAdminAccount } from "./lib/admin-seed.server";
 
-// Start background BSC auto-deposit scanner when running as a persistent server
+// Ensure configured admin account exists cleanly once HTTP gateway is listening
+setTimeout(() => {
+  void ensureSeededAdminAccount();
+}, 3000);
 startCryptoDepositPoller();
 
 type ServerEntry = {

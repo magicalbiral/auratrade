@@ -80,8 +80,8 @@ function SmsTestPage() {
           {authed === false && (
             <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">
               You must be signed in as an admin to use this tool.{" "}
-              <Link to="/login" className="text-primary underline">
-                Sign in
+              <Link to="/admin/login" className="text-primary underline">
+                Admin Sign In
               </Link>
             </div>
           )}

@@ -75,7 +75,7 @@ function Ops() {
   useEffect(() => {
     (async () => {
       const { data: sess } = await supabase.auth.getSession();
-      if (!sess.session) return navigate({ to: "/login" });
+      if (!sess.session) return navigate({ to: "/admin/login" });
       const { data: role } = await supabase
         .from("user_roles")
         .select("role")

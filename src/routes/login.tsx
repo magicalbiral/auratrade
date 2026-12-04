@@ -98,7 +98,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
 
   const isNavigating = useRef(false);
   const isSubmitting = useRef(false);
-  const routeAfterAuth = async (userId?: string) => {
+  const routeAfterAuth = async (userId?: string, rejectAdmin = false) => {
     if (isNavigating.current) return;
     isNavigating.current = true;
     let uid = userId;
@@ -114,7 +114,11 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
         .eq("role", "admin")
         .maybeSingle();
       if (role) {
-        try { await navigate({ to: "/admin" }); } catch (e) {}
+        if (rejectAdmin) {
+          await supabase.auth.signOut();
+          isNavigating.current = false;
+          throw new Error("Administrator accounts must sign in through the dedicated Admin Login portal.");
+        }
         isNavigating.current = false;
         return;
       }
@@ -128,14 +132,14 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
     }
   };
 
-  // Auto-redirect if already signed in (handles back-button / stale tabs / OAuth return)
+  // Auto-redirect general users if already signed in (keep admin portal strictly separate)
   useEffect(() => {
     let active = true;
     supabase.auth.getSession().then(({ data }) => {
-      if (active && data.session && !isSubmitting.current) void routeAfterAuth(data.session.user.id);
+      if (active && data.session && !isSubmitting.current) void routeAfterAuth(data.session.user.id, false);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
-      if (session && !isSubmitting.current) void routeAfterAuth(session.user.id);
+      if (session && !isSubmitting.current) void routeAfterAuth(session.user.id, false);
     });
     return () => { active = false; sub.subscription.unsubscribe(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -152,8 +156,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
       if (isLogin) {
         const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password: form.password });
         if (error) throw error;
-        isSubmitting.current = false;
-        await routeAfterAuth(data.user?.id);
+        await routeAfterAuth(data.user?.id, true);
         return;
       }
 
