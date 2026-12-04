@@ -1387,38 +1387,32 @@ END;
 $$;
 
 -- August migrations (avatars bucket, dynamic welcome bonus, blogs, investments)
-﻿-- 1. Create the 'avatars' storage bucket if it does not exist
-INSERT INTO storage.buckets (id, name, public)
-VALUES ('avatars', 'avatars', true)
-ON CONFLICT (id) DO NOTHING;
+DO $$
+BEGIN
+  IF to_regclass('storage.buckets') IS NOT NULL AND to_regclass('storage.objects') IS NOT NULL THEN
+    INSERT INTO storage.buckets (id, name, public)
+    VALUES ('avatars', 'avatars', true)
+    ON CONFLICT (id) DO NOTHING;
 
--- 2. Enable RLS on storage.objects (if not already enabled)
-ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
 
--- 3. Policy: Allow public access to view/download avatars
-CREATE POLICY "Allow public access to avatars"
-ON storage.objects FOR SELECT
-TO public
-USING (bucket_id = 'avatars');
+    DROP POLICY IF EXISTS "Allow public access to avatars" ON storage.objects;
+    CREATE POLICY "Allow public access to avatars"
+    ON storage.objects FOR SELECT TO public USING (bucket_id = 'avatars');
 
--- 4. Policy: Allow authenticated users to upload (insert) files into the avatars bucket
-CREATE POLICY "Allow authenticated users to upload avatars"
-ON storage.objects FOR INSERT
-TO authenticated
-WITH CHECK (bucket_id = 'avatars');
+    DROP POLICY IF EXISTS "Allow authenticated users to upload avatars" ON storage.objects;
+    CREATE POLICY "Allow authenticated users to upload avatars"
+    ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id = 'avatars');
 
--- 5. Policy: Allow authenticated users to update (overwrite) their own avatar files
-CREATE POLICY "Allow authenticated users to update their own avatars"
-ON storage.objects FOR UPDATE
-TO authenticated
-USING (bucket_id = 'avatars')
-WITH CHECK (bucket_id = 'avatars');
+    DROP POLICY IF EXISTS "Allow authenticated users to update their own avatars" ON storage.objects;
+    CREATE POLICY "Allow authenticated users to update their own avatars"
+    ON storage.objects FOR UPDATE TO authenticated USING (bucket_id = 'avatars') WITH CHECK (bucket_id = 'avatars');
 
--- 6. Policy: Allow authenticated users to delete their own avatar files
-CREATE POLICY "Allow authenticated users to delete their own avatars"
-ON storage.objects FOR DELETE
-TO authenticated
-USING (bucket_id = 'avatars');
+    DROP POLICY IF EXISTS "Allow authenticated users to delete their own avatars" ON storage.objects;
+    CREATE POLICY "Allow authenticated users to delete their own avatars"
+    ON storage.objects FOR DELETE TO authenticated USING (bucket_id = 'avatars');
+  END IF;
+END $$;
 -- Add avatar_url column to the customers table
 ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS avatar_url text;
 -- 1. Add welcome bonus custom settings to site_settings table
@@ -1822,21 +1816,34 @@ BEGIN
   END IF;
 END $$;
 
--- Step 4: Schedule the cron job to run every hour
--- Unschedule any old job with same name first
-SELECT cron.unschedule('expire-matured-investments')
-  WHERE EXISTS (
-    SELECT 1 FROM cron.job WHERE jobname = 'expire-matured-investments'
-  );
+-- Step 4: Schedule the cron job to run every hour (enable pg_cron if available)
+DO $$
+BEGIN
+  BEGIN
+    CREATE EXTENSION IF NOT EXISTS pg_cron;
+  EXCEPTION WHEN OTHERS THEN NULL;
+  END;
 
-SELECT cron.schedule(
-  'expire-matured-investments',
-  '0 * * * *',   -- Every hour on the hour
-  $$ SELECT public.expire_matured_investments(); $$
-);
+  IF to_regclass('cron.job') IS NOT NULL THEN
+    PERFORM cron.unschedule('expire-matured-investments')
+    WHERE EXISTS (
+      SELECT 1 FROM cron.job WHERE jobname = 'expire-matured-investments'
+    );
+    PERFORM cron.schedule(
+      'expire-matured-investments',
+      '0 * * * *',
+      'SELECT public.expire_matured_investments();'
+    );
+  END IF;
+END $$;
 
 -- Branding storage bucket
-INSERT INTO storage.buckets (id, name, public) VALUES ('branding', 'branding', true) ON CONFLICT (id) DO NOTHING;
+DO $$
+BEGIN
+  IF to_regclass('storage.buckets') IS NOT NULL THEN
+    INSERT INTO storage.buckets (id, name, public) VALUES ('branding', 'branding', true) ON CONFLICT (id) DO NOTHING;
+  END IF;
+END $$;
 
 -- Fexova BEP-20 Deposit Wallets & Dual Notifications (User + Admin)
 -- =============================================================================
