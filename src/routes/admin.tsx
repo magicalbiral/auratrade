@@ -1307,7 +1307,7 @@ function PaymentMethodsSettings(_props: { onToast: (kind: "ok" | "err", msg: str
             to="/admin/operations"
             className="shrink-0 px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition"
           >
-            Manage Wallets & Payouts →
+            Manage Deposits & Payouts →
           </Link>
         </div>
       </div>

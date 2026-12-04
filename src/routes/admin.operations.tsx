@@ -7,11 +7,6 @@ import {
   Play,
   Plus,
   Filter,
-  RefreshCw,
-  Copy,
-  AlertTriangle,
-  Wallet,
-  Zap,
   ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -19,11 +14,6 @@ import { GlassCard, Section } from "@/components/ui-bits";
 import { supabase } from "@/integrations/supabase/client";
 import { AdminNotificationBell } from "@/components/admin/AdminNotificationBell";
 import { approveDepositAdmin, rejectDepositAdmin } from "@/lib/wallet.functions";
-import {
-  adminFlushAddress,
-  adminScanAllDeposits,
-  getAdminCryptoOverview,
-} from "@/lib/web3/deposit.functions";
 
 export const Route = createFileRoute("/admin/operations")({
   component: Ops,
@@ -31,23 +21,6 @@ export const Route = createFileRoute("/admin/operations")({
 });
 
 type Tab = "deposits" | "withdrawals" | "investments";
-
-type HotWalletInfo = {
-  address: string;
-  hotWalletAddress: string;
-  factoryAddress: string;
-  balance: number;
-  configured: boolean;
-  error?: string;
-};
-
-type SmartWalletRow = {
-  address: string;
-  user_id: string;
-  email: string | null;
-  unswept_credited_wei: string;
-  created_at: string;
-};
 
 function Ops() {
   const navigate = useNavigate();
@@ -57,14 +30,6 @@ function Ops() {
   const [rows, setRows] = useState<any[]>([]);
   const [customerMap, setCustomerMap] = useState<Record<string, any>>({});
   const [busy, setBusy] = useState<string | null>(null);
-
-  // Crypto auto-deposit state (Fexova smart contract wallets + hot wallet gas monitor)
-  const [hotWallet, setHotWallet] = useState<HotWalletInfo | null>(null);
-  const [smartWallets, setSmartWallets] = useState<SmartWalletRow[]>([]);
-  const [loadingCrypto, setLoadingCrypto] = useState(false);
-  const [scanningAll, setScanningAll] = useState(false);
-  const [sweepingAddr, setSweepingAddr] = useState<string | null>(null);
-  const [copiedAddr, setCopiedAddr] = useState<string | null>(null);
 
   // Withdrawal Modal State
   const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
@@ -108,26 +73,12 @@ function Ops() {
     }
   }, [tab]);
 
-  const loadCrypto = useCallback(async () => {
-    setLoadingCrypto(true);
-    try {
-      const res = await getAdminCryptoOverview();
-      setHotWallet(res.hotWallet);
-      setSmartWallets(res.smartWallets as SmartWalletRow[]);
-    } catch (err) {
-      console.error("Failed to load crypto deposit overview:", err);
-    } finally {
-      setLoadingCrypto(false);
-    }
-  }, []);
-
   useEffect(() => {
     if (ready) {
       void load();
-      if (tab === "deposits") void loadCrypto();
     }
     setStatusFilter("all");
-  }, [ready, load, loadCrypto, tab]);
+  }, [ready, load, tab]);
 
   const update = async (id: string, patch: Record<string, unknown>) => {
     setBusy(id);
@@ -161,51 +112,6 @@ function Ops() {
     }
     await load();
     setBusy(null);
-  };
-
-  const handleScanAll = async () => {
-    setScanningAll(true);
-    try {
-      const res = await adminScanAllDeposits();
-      toast.success(
-        `Scanned ${res.checked} wallet(s). Credited: $${Number(res.creditedTotal).toFixed(2)} USDT · Swept: ${res.sweptCount}`,
-      );
-      await Promise.all([load(), loadCrypto()]);
-    } catch (err: any) {
-      toast.error(err?.message || "Scan failed");
-    } finally {
-      setScanningAll(false);
-    }
-  };
-
-  const handleSweepWallet = async (address: string) => {
-    setSweepingAddr(address);
-    try {
-      const res = await adminFlushAddress({
-        data: {
-          forwarderAddress: address,
-          tokenAddress: "0x55d398326f99059fF775485246999027B3197955",
-        },
-      });
-      toast.success(`Swept USDT from ${address.slice(0, 10)}…`, {
-        description: res.txHash ? `TX: ${res.txHash.slice(0, 18)}…` : undefined,
-      });
-      await loadCrypto();
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to sweep wallet");
-    } finally {
-      setSweepingAddr(null);
-    }
-  };
-
-  const copyText = async (val: string) => {
-    try {
-      await navigator.clipboard.writeText(val);
-      setCopiedAddr(val);
-      setTimeout(() => setCopiedAddr((curr) => (curr === val ? null : curr)), 1500);
-    } catch {
-      // ignore
-    }
   };
 
   const creditEarning = async (inv: any) => {
@@ -270,14 +176,13 @@ function Ops() {
         <div>
           <h1 className="text-2xl md:text-3xl font-bold">Operations</h1>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Automated BEP-20 USDT Deposits, Smart Contract Wallets, Withdrawals & Investments
+            Automated BEP-20 USDT Deposits, Withdrawals & Investments
           </p>
         </div>
         <div className="flex items-center gap-2">
           <AdminNotificationBell
             onNewNotification={() => {
               void load();
-              if (tab === "deposits") void loadCrypto();
             }}
           />
           <Link to="/admin" className="px-3 py-2 rounded-xl glass text-xs text-primary hover:border-primary/40">
@@ -333,186 +238,6 @@ function Ops() {
           </select>
         </div>
       </div>
-
-      {/* Fexova-style BSC Auto-Deposit Infrastructure & Smart Wallets Panel */}
-      {tab === "deposits" && (
-        <div className="space-y-4 mb-6">
-          {/* Low Gas Warning Banner */}
-          {hotWallet && hotWallet.configured && hotWallet.balance < 0.0003 && (
-            <div className="rounded-2xl bg-destructive/15 border-2 border-destructive/60 p-4 text-destructive-foreground">
-              <div className="flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-destructive">
-                    Low Gas Warning — Auto-Sweep Needs BNB
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Admin gas wallet currently holds{" "}
-                    <strong className="text-foreground">{hotWallet.balance.toFixed(6)} BNB</strong>.
-                    Top up BNB on BSC so incoming USDT deposits continue auto-sweeping smoothly to your treasury.
-                  </p>
-                  <div className="mt-2 flex items-center justify-between gap-2 bg-black/40 rounded-lg px-3 py-2 font-mono text-xs break-all">
-                    <span>{hotWallet.address}</span>
-                    <button
-                      type="button"
-                      onClick={() => copyText(hotWallet.address)}
-                      className="shrink-0 px-2.5 py-1 rounded bg-destructive text-destructive-foreground text-[11px] font-semibold"
-                    >
-                      {copiedAddr === hotWallet.address ? "Copied" : "Copy"}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Hot Wallet + Contract Status Card */}
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-              <div className="flex items-center gap-2">
-                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
-                  <Zap className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-bold">BEP-20 Auto-Deposit Engine (BSC Mainnet)</h2>
-                  <p className="text-[11px] text-muted-foreground">
-                    Per-user permanent deposit wallets · Auto-credit · Auto-sweep to Hot Wallet
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleScanAll}
-                  disabled={scanningAll}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${scanningAll ? "animate-spin" : ""}`} />
-                  {scanningAll ? "Scanning BSC…" : "Scan All Deposits Now"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void loadCrypto()}
-                  disabled={loadingCrypto}
-                  className="p-2 rounded-xl glass hover:border-primary/40 text-xs"
-                  title="Refresh crypto status"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${loadingCrypto ? "animate-spin" : ""}`} />
-                </button>
-              </div>
-            </div>
-
-            <div className="grid sm:grid-cols-3 gap-3 text-xs">
-              <div className="rounded-xl glass p-3">
-                <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                  Hot / Gas Wallet
-                </p>
-                <div className="flex items-center justify-between gap-2 mt-1">
-                  <span className="font-mono text-[11px] truncate">
-                    {hotWallet?.hotWalletAddress || "—"}
-                  </span>
-                  {hotWallet?.hotWalletAddress && (
-                    <button
-                      type="button"
-                      onClick={() => copyText(hotWallet.hotWalletAddress)}
-                      className="text-muted-foreground hover:text-primary shrink-0"
-                    >
-                      {copiedAddr === hotWallet.hotWalletAddress ? (
-                        <Check className="w-3.5 h-3.5 text-success" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                    </button>
-                  )}
-                </div>
-                <p className="text-[11px] text-emerald-400 font-mono mt-1">
-                  Gas Balance: {hotWallet ? `${hotWallet.balance.toFixed(6)} BNB` : "Loading…"}
-                </p>
-              </div>
-
-              <div className="rounded-xl glass p-3">
-                <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                  ForwarderFactory Contract
-                </p>
-                <div className="flex items-center justify-between gap-2 mt-1">
-                  <span className="font-mono text-[11px] truncate">
-                    {hotWallet?.factoryAddress || "—"}
-                  </span>
-                  {hotWallet?.factoryAddress && (
-                    <a
-                      href={`https://bscscan.com/address/${hotWallet.factoryAddress}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-primary hover:underline shrink-0"
-                      title="View on BscScan"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                  )}
-                </div>
-                <p className="text-[11px] text-muted-foreground mt-1">BNB Smart Chain (Chain 56)</p>
-              </div>
-
-              <div className="rounded-xl glass p-3">
-                <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                  Active User Deposit Wallets
-                </p>
-                <p className="text-xl font-bold mt-1">{smartWallets.length}</p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">
-                  Auto-polled every 20s + on demand
-                </p>
-              </div>
-            </div>
-
-            {/* Smart Contract / User Deposit Wallets List */}
-            <div className="mt-4 pt-4 border-t border-border/40">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
-                  <Wallet className="w-3.5 h-3.5 text-primary" /> User Deposit Wallets
-                </span>
-                <span className="text-[11px] text-muted-foreground">
-                  {smartWallets.length} active
-                </span>
-              </div>
-
-              {smartWallets.length === 0 ? (
-                <p className="text-xs text-muted-foreground py-3">
-                  No users have generated a BEP-20 deposit address yet.
-                </p>
-              ) : (
-                <div className="grid md:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto pr-1">
-                  {smartWallets.map((w) => (
-                    <div
-                      key={w.address}
-                      className="rounded-xl border border-border/50 bg-black/20 p-3 flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold truncate">
-                          {w.email || `User ${w.user_id.slice(0, 8)}`}
-                        </p>
-                        <p className="text-[11px] font-mono text-muted-foreground break-all mt-0.5">
-                          {w.address}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleSweepWallet(w.address)}
-                        disabled={sweepingAddr === w.address}
-                        className="shrink-0 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition disabled:opacity-50 inline-flex items-center gap-1.5"
-                      >
-                        {sweepingAddr === w.address && (
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                        )}
-                        Sweep USDT
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </GlassCard>
-        </div>
-      )}
 
       <GlassCard>
         {filteredRows.length === 0 ? (
