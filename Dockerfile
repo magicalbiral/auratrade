@@ -7,7 +7,7 @@ WORKDIR /app
 
 # Install dependencies first for Docker layer caching
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm install --no-audit --no-fund
 
 # Copy application source (respecting .dockerignore — .env is never copied)
 COPY . .
