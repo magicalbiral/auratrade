@@ -34,7 +34,7 @@ function AdminResetPassword() {
         setAuthorized(true);
       } else {
         setError("This recovery link is not associated with an admin account.");
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: "local" });
       }
       setChecking(false);
       setReady(true);

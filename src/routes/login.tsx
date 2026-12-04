@@ -98,48 +98,49 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
 
   const isNavigating = useRef(false);
   const isSubmitting = useRef(false);
-  const routeAfterAuth = async (userId?: string, rejectAdmin = false) => {
+  const routeAfterAuth = async (userId?: string) => {
     if (isNavigating.current) return;
     isNavigating.current = true;
-    let uid = userId;
-    if (!uid) {
-      const { data } = await supabase.auth.getSession();
-      uid = data.session?.user.id;
-    }
-    if (uid) {
-      const { data: role } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", uid)
-        .eq("role", "admin")
-        .maybeSingle();
-      if (role) {
-        if (rejectAdmin) {
-          await supabase.auth.signOut();
-          isNavigating.current = false;
-          throw new Error("Administrator accounts must sign in through the dedicated Admin Login portal.");
-        }
-        isNavigating.current = false;
-        return;
-      }
-    }
     try {
-      await navigate({ to: "/dashboard" });
-    } catch (e) {
-      // Ignore navigation aborts
+      let uid = userId;
+      if (!uid) {
+        const { data } = await supabase.auth.getSession();
+        uid = data.session?.user.id;
+      }
+      if (uid) {
+        const { data: role } = await supabase
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", uid)
+          .eq("role", "admin")
+          .maybeSingle();
+        if (role) {
+          try {
+            await navigate({ to: "/admin" });
+          } catch {
+            // Ignore navigation aborts
+          }
+          return;
+        }
+      }
+      try {
+        await navigate({ to: "/dashboard" });
+      } catch {
+        // Ignore navigation aborts
+      }
     } finally {
       isNavigating.current = false;
     }
   };
 
-  // Auto-redirect general users if already signed in (keep admin portal strictly separate)
+  // Auto-redirect if already signed in (admins go to /admin, investors go to /dashboard)
   useEffect(() => {
     let active = true;
     supabase.auth.getSession().then(({ data }) => {
-      if (active && data.session && !isSubmitting.current) void routeAfterAuth(data.session.user.id, false);
+      if (active && data.session && !isSubmitting.current) void routeAfterAuth(data.session.user.id);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
-      if (session && !isSubmitting.current) void routeAfterAuth(session.user.id, false);
+      if (session && !isSubmitting.current) void routeAfterAuth(session.user.id);
     });
     return () => { active = false; sub.subscription.unsubscribe(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -156,7 +157,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
       if (isLogin) {
         const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password: form.password });
         if (error) throw error;
-        await routeAfterAuth(data.user?.id, true);
+        await routeAfterAuth(data.user?.id);
         return;
       }
 

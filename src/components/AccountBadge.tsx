@@ -147,7 +147,7 @@ export function AccountBadge({ compact = false, mobile = false, avatarOnly = fal
             onClick={async () => {
               setOpen(false);
               closeMenu?.();
-              await supabase.auth.signOut();
+              await supabase.auth.signOut({ scope: "local" });
             }}
             className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-destructive hover:bg-white/5"
           >

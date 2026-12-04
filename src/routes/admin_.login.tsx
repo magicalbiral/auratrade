@@ -23,12 +23,19 @@ function AdminLoginPage() {
   const isSubmitting = useRef(false);
 
   const verifyAdminAndEnter = async (userId: string, silentIfUser = false) => {
-    const { data: role } = await supabase
+    const { data: role, error: roleErr } = await supabase
       .from("user_roles")
       .select("role")
       .eq("user_id", userId)
       .eq("role", "admin")
       .maybeSingle();
+
+    if (roleErr) {
+      if (!silentIfUser) {
+        setError("Unable to verify administrator role right now. Please try again.");
+      }
+      return false;
+    }
 
     if (role) {
       await navigate({ to: "/admin" });
@@ -36,7 +43,7 @@ function AdminLoginPage() {
     }
 
     if (!silentIfUser) {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: "local" });
       setError("Access denied. Administrator privileges are required.");
     }
     return false;
